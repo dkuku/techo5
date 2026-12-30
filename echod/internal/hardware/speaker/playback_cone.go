@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	conePlayRate    = 44100 // IMX-TAS57XX runs natively at 44100 Hz on kernel 3.13.0
+	conePlayRate    = 48000 // Exact 256fs (12.288 MHz MCLK) on Linux 7.4.0 PLL4_AUDIO=983.04 MHz
 	conePlayPeriod  = 1024
 	conePlayPeriods = 6
 )

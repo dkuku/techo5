@@ -33,7 +33,7 @@ const (
 	coneMicCard     = 1
 	coneMicDevice   = 0
 	coneMicChannels = 2
-	coneMicRate     = 44100 // CS53L30 runs natively at 44100 Hz on kernel 3.13.0
+	coneMicRate     = 48000 // Exact 256fs (12.288 MHz MCLK) on Linux 7.4.0; clean 3:1 ratio to 16 kHz
 	coneMicPeriod   = 1024
 	coneMicPeriods  = 8
 
