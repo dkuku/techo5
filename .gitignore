@@ -22,3 +22,30 @@ build/
 
 # Built vendor-wake bionic helper binary: never committed.
 tools/vendorwake/out/
+
+# Aether Cone secrets, rootfs staging, and stock binary assets: never committed.
+cone-rootfs/overlay/
+cone-rootfs/stage/
+cone-rootfs/stage-7.4/
+cone-rootfs/cone-assets/*
+!cone-rootfs/cone-assets/com.morseproject.tunehardwared.conf
+
+# Aether Cone Linux 7.4 source tree, build outputs, firmware blobs, and debug dumps.
+kernel-7.4/linux-7.4.tar.xz
+kernel-7.4/linux-7.4/
+kernel-7.4/build/
+kernel-7.4/out/
+kernel-7.4/stock-3.13/
+kernel-7.4/board/firmware/
+kernel-7.4/regdump
+kernel-7.4/poke
+kernel-7.4/tas_extra
+kernel-7.4/dump-*.txt
+kernel-7.4/tas57xx_setup_3.13.txt
+kernel-7.4/tas57xx/*.ko
+kernel-7.4/tas57xx/*.o
+kernel-7.4/tas57xx/*.mod
+kernel-7.4/tas57xx/*.mod.c
+kernel-7.4/tas57xx/.*.cmd
+kernel-7.4/tas57xx/Module.symvers
+kernel-7.4/tas57xx/modules.order

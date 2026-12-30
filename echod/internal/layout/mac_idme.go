@@ -15,5 +15,10 @@ func readMAC() ([]byte, error) {
 			return b, nil
 		}
 	}
+	if err != nil && Board == "cone" {
+		if b, werr := os.ReadFile("/sys/class/net/mlan0/address"); werr == nil {
+			return b, nil
+		}
+	}
 	return mac, err
 }

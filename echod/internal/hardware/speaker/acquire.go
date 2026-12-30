@@ -38,6 +38,9 @@ func (p *Player) Start(context.Context) error {
 	if err == nil || !errors.Is(err, alsa.ErrBusy) {
 		return err
 	}
+	if MediaService == "" {
+		return err
+	}
 
 	slog.Warn("playback device busy, stopping "+MediaService+" to take it", "err", err)
 	if err := prop.Stop(MediaService); err != nil {

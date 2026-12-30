@@ -1,0 +1,3 @@
+obj-m := snd-soc-tas57xx.o snd-soc-imx-tas57xx.o
+snd-soc-tas57xx-y := tas57xx.o
+snd-soc-imx-tas57xx-y := imx-tas57xx.o

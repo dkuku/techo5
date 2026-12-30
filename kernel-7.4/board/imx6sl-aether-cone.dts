@@ -1,0 +1,442 @@
+// SPDX-License-Identifier: GPL-2.0+
+/*
+ * Device Tree for Aether Cone (i.MX6 SoloLite)
+ * Phase 1: Boot + Console + eMMC + WiFi
+ *
+ * Pin mux values taken from original morse.tiburon.dvt.dts
+ * Format: <mux_reg pad_reg input_reg mux_mode input_val pad_val>
+ */
+
+/dts-v1/;
+
+#include "imx6sl.dtsi"
+#include <dt-bindings/clock/imx6sl-clock.h>
+
+/ {
+	model = "Aether Cone";
+	compatible = "aether,cone", "fsl,imx6sl";
+
+	memory@80000000 {
+		device_type = "memory";
+		reg = <0x80000000 0x40000000>; /* 1 GB */
+	};
+
+	chosen {
+		stdout-path = &uart2;
+	};
+
+	wifi_pwrseq: wifi-pwrseq {
+		compatible = "mmc-pwrseq-simple";
+		reset-gpios = <&gpio4 3 1>; /* GPIO4_IO03 (KEY_ROW5) active-low = WiFi PDn */
+		post-power-on-delay-ms = <200>;
+	};
+
+	/* Microphone input: SSI2 → AUDMUX port2 ↔ port4 → CS53L30 */
+	sound-cs53l30 {
+		compatible = "simple-audio-card";
+		simple-audio-card,name = "cone-mic";
+		simple-audio-card,format = "i2s";
+		simple-audio-card,bitclock-master = <&codec_dai_mic>;
+		simple-audio-card,frame-master = <&codec_dai_mic>;
+
+		simple-audio-card,cpu {
+			sound-dai = <&ssi2>;
+		};
+
+		codec_dai_mic: simple-audio-card,codec {
+			sound-dai = <&cs53l30>;
+		};
+	};
+
+	/* Speaker output: SSI1 → AUDMUX port1 ↔ port6 → TAS5731 */
+	sound-tas5731 {
+		compatible = "ti,imx-audio-tas57xx";
+		model = "imx-tas57xx";
+		ssi-controller = <&ssi1>;
+		audio-codec = <&tas5731>;
+		/* Port numbers are 1-based (driver subtracts 1) */
+		mux-int-port = <1>;  /* SSI1 = HW port 0 */
+		mux-amp-port = <6>;  /* AUD6 = HW port 5 (verified by golden 3.13.0 diff dump!) */
+		audio-routing =
+			"Out L", "OUT_A",
+			"Out R", "OUT_C",
+			"Out B", "OUT_B";
+	};
+
+	regulators {
+		compatible = "simple-bus";
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		reg_2p5v: regulator-2p5v {
+			compatible = "regulator-fixed";
+			regulator-name = "2P5V";
+			regulator-min-microvolt = <2500000>;
+			regulator-max-microvolt = <2500000>;
+			regulator-always-on;
+		};
+
+		/* reg_amp_pwr removed: GPIO4_IO12 is owned directly by tas57xx (ti,amp-pwr-gpio) */
+
+		reg_3p3v: regulator-3p3v {
+			compatible = "regulator-fixed";
+			regulator-name = "3P3V";
+			regulator-min-microvolt = <3300000>;
+			regulator-max-microvolt = <3300000>;
+			regulator-always-on;
+		};
+	};
+};
+
+/* Console UART - ttymxc1, 115200 */
+&uart2 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_uart2>;
+	status = "okay";
+};
+
+/* MCU UART - ttymxc0 (no RTS/CTS - avoids CTS gating issues) */
+&uart1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_uart1>;
+	status = "okay";
+};
+
+/* eMMC - USDHC1, 8-bit */
+&usdhc1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_usdhc1>;
+	bus-width = <8>;
+	non-removable;
+	no-1-8-v;
+	status = "okay";
+};
+
+/* WiFi SDIO - USDHC2, 4-bit, Marvell 88W8797 */
+&usdhc2 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_usdhc2>;
+	bus-width = <4>;
+	non-removable;
+	keep-power-in-suspend;
+	mmc-pwrseq = <&wifi_pwrseq>;
+	max-frequency = <50000000>;
+	status = "okay";
+};
+
+/* I2C3 - PFUZE100 PMIC (bus 2 in Linux, i2c@021a8000) */
+&i2c3 {
+	clock-frequency = <100000>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_i2c3>, <&pinctrl_amp>;
+	status = "okay";
+
+	tas5731: tas5731@1b {
+		compatible = "ti,tas57xx";
+		reg = <0x1b>;
+		#sound-dai-cells = <0>;
+		clocks = <&clks IMX6SL_CLK_EXTERN_AUDIO>;
+		clock-names = "mclk";
+		/* Stock DTS gpio3(0-idx)=gpio4(1-idx), gpio2(0-idx)=gpio3(1-idx) */
+		ti,reset-gpio = <&gpio4 5 1>;   /* EPDC_BDR0 = GPIO4_IO05, active low */
+		ti,pdn-gpio = <&gpio3 21 1>;    /* SD3_CMD = GPIO3_IO21, active low */
+		ti,amp-pwr-gpio = <&gpio4 12 0>; /* EPDC_PWRINT = GPIO4_IO12 */
+		ti,mode = "2.1";
+		ti,input-mux = <0x00017772>;
+		ti,output-mux = <0x01013245>;    /* stock PWM routing */
+		ti,ch4-select = <0x00004203>;    /* stock ch4 select */
+		ti,initial-master-vol = <0x40>;  /* -8dB (was 0xF0 = -96dB!) */
+		ti,initial-ch1-vol = <0x46>;     /* -11dB (stock) */
+		ti,initial-ch2-vol = <0x46>;     /* -11dB (stock) */
+		ti,initial-ch3-vol = <0x30>;     /* stock sub vol */
+	};
+
+	pfuze100: pmic@8 {
+		compatible = "fsl,pfuze100";
+		reg = <0x08>;
+
+		regulators {
+			sw1a_reg: sw1ab {
+				regulator-min-microvolt = <300000>;
+				regulator-max-microvolt = <1875000>;
+				regulator-boot-on;
+				regulator-always-on;
+				regulator-ramp-delay = <6250>;
+			};
+
+			sw1c_reg: sw1c {
+				regulator-min-microvolt = <300000>;
+				regulator-max-microvolt = <1875000>;
+				regulator-boot-on;
+				regulator-always-on;
+			};
+
+			sw2_reg: sw2 {
+				regulator-min-microvolt = <800000>;
+				regulator-max-microvolt = <3300000>;
+				regulator-boot-on;
+				regulator-always-on;
+			};
+
+			sw3a_reg: sw3a {
+				regulator-min-microvolt = <400000>;
+				regulator-max-microvolt = <1975000>;
+				regulator-boot-on;
+				regulator-always-on;
+			};
+
+			sw3b_reg: sw3b {
+				regulator-min-microvolt = <400000>;
+				regulator-max-microvolt = <1975000>;
+				regulator-boot-on;
+				regulator-always-on;
+			};
+
+			sw4_reg: sw4 {
+				regulator-min-microvolt = <800000>;
+				regulator-max-microvolt = <3300000>;
+				regulator-boot-on;
+				regulator-always-on;
+			};
+
+			swbst_reg: swbst {
+				regulator-min-microvolt = <5000000>;
+				regulator-max-microvolt = <5150000>;
+				regulator-boot-on;
+				regulator-always-on;
+			};
+
+			snvs_reg: vsnvs {
+				regulator-min-microvolt = <1000000>;
+				regulator-max-microvolt = <3000000>;
+				regulator-boot-on;
+				regulator-always-on;
+			};
+
+			vref_reg: vrefddr {
+				regulator-boot-on;
+				regulator-always-on;
+			};
+
+			vgen1_reg: vgen1 {
+				regulator-min-microvolt = <800000>;
+				regulator-max-microvolt = <1550000>;
+				regulator-boot-on;
+				regulator-always-on;
+			};
+
+			vgen2_reg: vgen2 {
+				regulator-min-microvolt = <800000>;
+				regulator-max-microvolt = <1550000>;
+				regulator-always-on;
+			};
+
+			vgen3_reg: vgen3 {
+				regulator-min-microvolt = <1800000>;
+				regulator-max-microvolt = <3300000>;
+				regulator-always-on;
+			};
+
+			vgen4_reg: vgen4 {
+				regulator-min-microvolt = <1800000>;
+				regulator-max-microvolt = <3300000>;
+				regulator-always-on;
+			};
+
+			vgen5_reg: vgen5 {
+				regulator-min-microvolt = <1800000>;
+				regulator-max-microvolt = <3300000>;
+				regulator-always-on;
+			};
+
+			vgen6_reg: vgen6 {
+				regulator-min-microvolt = <1800000>;
+				regulator-max-microvolt = <3300000>;
+				regulator-always-on;
+			};
+		};
+	};
+};
+
+/* SSI1 - speaker (TAS5731) and headphone (SGTL5000) audio */
+&ssi1 {
+	/* Use imx21-ssi compatible like stock 3.13 kernel — offline_config mode */
+	compatible = "fsl,imx6sl-ssi", "fsl,imx21-ssi";
+	status = "okay";
+	fsl,mode = "i2s-master";
+	clocks = <&clks IMX6SL_CLK_SSI1_IPG>,
+		 <&clks IMX6SL_CLK_SSI1>,
+		 <&clks IMX6SL_CLK_EXTERN_AUDIO>;
+	clock-names = "ipg", "baud", "mclk";
+	assigned-clocks = <&clks IMX6SL_CLK_PLL4_AUDIO_DIV>,
+			  <&clks IMX6SL_CLK_EXTERN_AUDIO_SEL>,
+			  <&clks IMX6SL_CLK_EXTERN_AUDIO>,
+			  <&clks IMX6SL_CLK_SSI1_SEL>,
+			  <&clks IMX6SL_CLK_SSI1>;
+	assigned-clock-parents = <0>,
+				 <&clks IMX6SL_CLK_PLL4_AUDIO_DIV>,
+				 <0>,
+				 <&clks IMX6SL_CLK_PLL4_AUDIO_DIV>,
+				 <0>;
+	/* 245.76 MHz post-/4 = 983.04 MHz VCO (in 650-1300 MHz spec!), /20 = exact 12.288 MHz */
+	assigned-clock-rates = <245760000>, <0>, <12288000>, <0>, <12288000>;
+};
+
+/* SSI2 - microphone (CS53L30) audio */
+&ssi2 {
+	status = "okay";
+	fsl,mode = "i2s-slave";
+};
+
+/* AUDMUX - audio routing between SSI and external codecs */
+&audmux {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_audmux>;
+	status = "okay";
+
+	/*
+	 * Port 0 (SSI1) ↔ Port 5 (AUD6/TAS5731 amp):
+	 * Configured by imx-tas57xx machine driver via API, not DTS.
+	 */
+
+	/* Port 1 (SSI2) → Port 3 (CS53L30 mic): CS53L30 is master */
+	ssi2_port: port@1 {
+		reg = <1>;
+		fsl,audmux-port = <1>;
+		fsl,port-config = <0x9cc00800 0x00006000>;
+	};
+
+	cs53_port: port@3 {
+		reg = <3>;
+		fsl,audmux-port = <3>;
+		fsl,port-config = <0x00000800 0x00002000>;
+	};
+};
+
+/* I2C2 - audio codecs (CS53L30, SGTL5000) */
+&i2c2 {
+	clock-frequency = <100000>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_i2c2>;
+	status = "okay";
+
+	cs53l30: cs53l30@48 {
+		compatible = "cirrus,cs53l30";
+		reg = <0x48>;
+		#sound-dai-cells = <0>;
+		reset-gpios = <&gpio4 28 0>;
+	};
+
+	/* SGTL5000 at 0x0a - not detected on I2C, may not be populated */
+	/* sgtl5000: sgtl5000@a { ... }; */
+};
+
+&iomuxc {
+	pinctrl_uart1: uart1grp {
+		fsl,pins = <
+			/* UART1_TXD pad, mux mode 0 */
+			0x0298 0x05a0 0x07fc 0x0 0x0 0x1b0b0
+			/* UART1_RXD pad, mux mode 0 */
+			0x029c 0x05a4 0x07fc 0x0 0x0 0x1b0b0
+		>;
+	};
+
+	pinctrl_uart2: uart2grp {
+		fsl,pins = <
+			/* TX: SD1_DAT7 as UART2_TX, mux mode 1 */
+			0x00a0 0x0390 0x0804 0x1 0x0 0x100b0
+			/* RX: SD1_DAT6 as UART2_RX, mux mode 1 */
+			0x00a4 0x0394 0x0804 0x1 0x0 0x110b0
+		>;
+	};
+
+	pinctrl_usdhc1: usdhc1grp {
+		fsl,pins = <
+			/* eMMC: CLK, CMD, DAT0-DAT7 + reset GPIO */
+			0x022c 0x0534 0x0000 0x0 0x0 0x17059
+			0x0230 0x0538 0x0000 0x0 0x0 0x17059
+			0x0234 0x053c 0x0000 0x0 0x0 0x17059
+			0x0238 0x0540 0x0000 0x0 0x0 0x17059
+			0x023c 0x0544 0x0000 0x0 0x0 0x17059
+			0x0240 0x0548 0x0000 0x0 0x0 0x17059
+			0x0244 0x054c 0x0000 0x0 0x0 0x17059
+			0x0248 0x0550 0x0000 0x0 0x0 0x17059
+			0x024c 0x0554 0x0000 0x0 0x0 0x17059
+			0x0250 0x0558 0x0000 0x0 0x0 0x17059
+			/* Reset GPIO */
+			0x0178 0x0480 0x0000 0x6 0x0 0x11050
+		>;
+	};
+
+	pinctrl_usdhc2: usdhc2grp {
+		fsl,pins = <
+			/* WiFi SDIO: CLK, CMD, DAT0-DAT3 */
+			0x0258 0x0560 0x0000 0x0 0x0 0x412079
+			0x0254 0x055c 0x0000 0x0 0x0 0x412079
+			0x025c 0x0564 0x0000 0x0 0x0 0x412079
+			0x0260 0x0568 0x0000 0x0 0x0 0x410079
+			0x0264 0x056c 0x0000 0x0 0x0 0x410079
+			0x0268 0x0570 0x0000 0x0 0x0 0x410079
+			/* WiFi control GPIOs from stock DTS */
+			0x017c 0x0484 0x0000 0x5 0x0 0x4110b0
+			0x019c 0x04a4 0x0000 0x5 0x0 0x41b0b0
+			0x0180 0x0488 0x0000 0x5 0x0 0x41b0b0
+			0x01a0 0x04a8 0x0000 0x5 0x0 0x4120b0
+		>;
+	};
+
+	pinctrl_audmux: audmuxgrp {
+		fsl,pins = <
+			/* AUD1: SSI1 → AUDMUX port 1 (TXC, TXD, TXFS, RXD) */
+			0x0164 0x0454 0x05f0 0x1 0x0 0x4110b0
+			0x0168 0x0458 0x05ec 0x1 0x0 0x4110b0
+			0x0074 0x0364 0x05e4 0x1 0x0 0x4110b0
+			0x006c 0x035c 0x05f4 0x1 0x0 0x4110b0
+			0x0068 0x0358 0x05f8 0x1 0x0 0x4110b0
+			0x0070 0x0360 0x05e8 0x1 0x0 0x4110b0
+			/* AUD3: SSI1 → AUDMUX port 3 (SGTL5000 headphone) */
+			0x0120 0x0410 0x0608 0x1 0x0 0x4100b0
+			0x00e4 0x03d4 0x0604 0x1 0x0 0x4110b0
+			0x0124 0x0414 0x05fc 0x1 0x0 0x4100b0
+			/* AUD4: SSI2 → AUDMUX port 4 (CS53L30 mic) */
+			0x00f0 0x03e0 0x060c 0x1 0x0 0x110b0
+			0x00e8 0x03d8 0x0610 0x1 0x0 0x110b0
+			/* AUD6: AUDMUX port 6 (TAS5731 amp) */
+			0x0130 0x0420 0x0620 0x2 0x0 0x100b0
+			0x0144 0x0434 0x061c 0x2 0x0 0x100b0
+			0x0138 0x0428 0x0614 0x2 0x0 0x100b0
+			0x0128 0x0418 0x0624 0x2 0x0 0x110b0
+			0x0140 0x0430 0x0628 0x2 0x0 0x110b0
+			0x014c 0x043c 0x0618 0x2 0x0 0x100b0
+			/* AUD_MCLK */
+			0x004c 0x02a4 0x0000 0x0 0x0 0x110b0
+		>;
+	};
+
+	pinctrl_amp: ampgrp {
+		fsl,pins = <
+			/* AMP_PDN: REF_CLK_24M as GPIO3_IO21 (stock morse.tiburon.dvt.dts) */
+			0x0224 0x052c 0x0000 0x5 0x0 0x110b0
+			/* AMP_PWR: ECSPI2_SCLK as GPIO4_IO12 (boost converter enable) */
+			0x0080 0x0370 0x0000 0x5 0x0 0x110b0
+			/* AMP_RESET: KEY_ROW6 as GPIO4_IO05 */
+			0x01a4 0x04ac 0x0000 0x5 0x0 0x130b0
+		>;
+	};
+
+	pinctrl_i2c2: i2c2grp {
+		fsl,pins = <
+			/* I2C2 SDA/SCL */
+			0x0110 0x0400 0x0724 0x2 0x0 0x400108b0
+			0x0114 0x0404 0x0728 0x2 0x0 0x400108b0
+		>;
+	};
+
+	pinctrl_i2c3: i2c3grp {
+		fsl,pins = <
+			/* I2C3 SDA/SCL */
+			0x0108 0x03f8 0x072c 0x1 0x1 0x400108b0
+			0x010c 0x03fc 0x0730 0x1 0x1 0x400108b0
+		>;
+	};
+};

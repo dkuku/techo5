@@ -1,0 +1,28 @@
+--- a/sound/soc/fsl/fsl_ssi.c
++++ b/sound/soc/fsl/fsl_ssi.c
+@@ -909,14 +909,17 @@
+ 
+ 	ssi->dai_fmt = fmt;
+ 
+-	/* Synchronize frame sync clock for TE to avoid data slipping */
+-	scr |= SSI_SCR_SYNC_TX_FS;
+-
+-	/* Set to default shifting settings: LSB_ALIGNED */
+-	strcr |= SSI_STCR_TXBIT0;
+-
+-	/* Use Network mode as default */
+-	ssi->i2s_net = SSI_SCR_NET;
++	/*
++	 * Do NOT set SYNC_TX_FS, TXBIT0, or NET mode for standard I2S.
++	 * The stock i.MX6SL kernel (3.13) does not use these, and they
++	 * produce TDM-style framing that codecs like TAS5731 cannot decode.
++	 */
++	ssi->i2s_net = 0;
++	if ((fmt & SND_SOC_DAIFMT_FORMAT_MASK) != SND_SOC_DAIFMT_I2S) {
++		scr |= SSI_SCR_SYNC_TX_FS;
++		strcr |= SSI_STCR_TXBIT0;
++		ssi->i2s_net = SSI_SCR_NET;
++	}
+ 	switch (fmt & SND_SOC_DAIFMT_FORMAT_MASK) {
+ 	case SND_SOC_DAIFMT_I2S:
+ 		switch (fmt & SND_SOC_DAIFMT_CLOCK_PROVIDER_MASK) {

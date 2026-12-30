@@ -1,4 +1,4 @@
-//go:build dot && !cannoli && !lidar
+//go:build dot && !cannoli && !lidar && !cone
 
 package layout
 

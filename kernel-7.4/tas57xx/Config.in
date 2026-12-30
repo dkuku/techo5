@@ -1,0 +1,8 @@
+config BR2_PACKAGE_TAS57XX
+	bool "tas57xx"
+	depends on BR2_LINUX_KERNEL
+	help
+	  Out-of-tree kernel module for TAS5731M audio amplifier
+	  (P2P compatible with TAS5727). Provides 2.1 mode support,
+	  proper power sequencing, and soft mute handling for the
+	  Aether Cone speaker.

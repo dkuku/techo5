@@ -1,4 +1,4 @@
-//go:build dot && (donut || lidar)
+//go:build dot && (donut || lidar || cone)
 
 package bluetooth
 
