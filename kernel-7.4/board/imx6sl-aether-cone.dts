@@ -329,7 +329,7 @@
 		clock-names = "mclk";
 		reset-gpios = <&gpio1 28 0>;
 		mute-gpios = <&gpio4 13 0>;
-		cirrus,micbias-lvl = <1>; /* 1.8V VDD_MIC for digital mics */
+		cirrus,micbias-lvl = /bits/ 8 <1>; /* 1.8V VDD_MIC for digital mics */
 	};
 
 	/* SGTL5000 at 0x0a - not detected on I2C, may not be populated */
