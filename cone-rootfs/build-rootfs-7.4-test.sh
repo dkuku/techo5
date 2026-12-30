@@ -159,7 +159,7 @@ fi
 # Set safe TAS5731 mixer defaults (auto-detect card by name)
 AMP_CARD="$(awk '/tas57xx/ {print $1; exit}' /proc/asound/cards 2>/dev/null || true)"
 if [ -n "$AMP_CARD" ]; then
-  amixer -c "$AMP_CARD" sset Master 190 >/dev/null 2>&1 || true
+  amixer -c "$AMP_CARD" sset Master 207 >/dev/null 2>&1 || true
   amixer -c "$AMP_CARD" sset Speaker 185 unmute >/dev/null 2>&1 || true
   amixer -c "$AMP_CARD" sset "2.1 Mode" on >/dev/null 2>&1 || true
 fi
@@ -175,7 +175,7 @@ if [ -n "$MIC_CARD" ]; then
     amixer -c "$MIC_CARD" sset "$ch" 11dB >/dev/null 2>&1 || true
   done
   for ch in "ADC1A Digital Boost" "ADC1B Digital Boost" "ADC2A Digital Boost" "ADC2B Digital Boost"; do
-    amixer -c "$MIC_CARD" sset "$ch" 0 >/dev/null 2>&1 || true
+    amixer -c "$MIC_CARD" sset "$ch" 1 >/dev/null 2>&1 || true
   done
 fi
 
