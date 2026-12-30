@@ -45,3 +45,22 @@ func TestMicrosCountsOn(t *testing.T) {
 		last = now
 	}
 }
+
+// A single Wi-Fi or CPU scheduling stall produces a huge RTT and a skewed offset; once synced,
+// Clock.Round ignores it so sendspin does not insert silence or drop audio to chase a bad sample.
+func TestClockDropsHighRTTOutlier(t *testing.T) {
+	const ahead = int64(5_000_000)
+	c := NewClock()
+	at := Micros()
+	c.Round(at-3000, at-2000+ahead, at-1500+ahead, at-500) // rtt = 2 ms
+
+	// Simulate the 1.87 s stall observed on Aether Cone (skewed offset by -934 ms).
+	at2 := Micros()
+	c.Round(at2-1_870_000, at2-1_869_000+ahead, at2-1_868_500+ahead, at2)
+
+	got := time.Duration(c.Server()-Micros()) * time.Microsecond
+	want := time.Duration(ahead) * time.Microsecond
+	if d := got - want; d < -20*time.Millisecond || d > 20*time.Millisecond {
+		t.Fatalf("clock poisoned by high-RTT outlier: got %v, want %v (diff %v)", got, want, d)
+	}
+}

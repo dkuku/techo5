@@ -36,19 +36,26 @@ func NewClock() *Clock {
 	return &Clock{filter: ssync.NewTimeFilter(ssync.DefaultTimeFilterConfig()), quality: ssync.QualityLost}
 }
 
-// The library's bounds on the filter's error for a quality, in microseconds, and how long one stands
-// with no new round.
+// The library's bounds on the filter's error for a quality, in microseconds, how long one stands
+// with no new round, and the largest RTT accepted once synced so a single Wi-Fi or CPU stall
+// cannot poison the offset and trigger snap storms.
 const (
-	goodUnder     = 100
-	degradedUnder = 5000
-	qualityFor    = 5 * time.Second
+	goodUnder      = 100
+	degradedUnder  = 5000
+	qualityFor     = 5 * time.Second
+	maxAcceptedRTT = 100_000
 )
 
 // Round takes one: asked at t1 and answered at t4 by Micros, which the server's clock had as t2 and t3.
 func (c *Clock) Round(t1, t2, t3, t4 int64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.rtt = (t4 - t1) - (t3 - t2)
+	rtt := (t4 - t1) - (t3 - t2)
+	if rtt < 0 || (c.filter.Synced() && rtt > maxAcceptedRTT) {
+		slog.Info("music clock round ignored", "rtt_us", rtt, "synced", c.filter.Synced())
+		return
+	}
+	c.rtt = rtt
 	c.last = time.Now()
 	offset := ((t2 - t1) + (t3 - t4)) / 2
 	c.filter.Update(offset, c.rtt/2, t4)
