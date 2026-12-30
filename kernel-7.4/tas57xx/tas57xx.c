@@ -169,6 +169,45 @@ static int tas57xx_write_reg32(struct i2c_client *i2c, u8 reg, u32 val)
 	return i2c_master_send(i2c, buf, 5) == 5 ? 0 : -EIO;
 }
 
+static int tas57xx_write_block(struct i2c_client *i2c, u8 reg, const u8 *data, size_t len)
+{
+	u8 buf[21];
+
+	if (len > 20)
+		return -EINVAL;
+	buf[0] = reg;
+	memcpy(&buf[1], data, len);
+	return i2c_master_send(i2c, buf, len + 1) == (int)(len + 1) ? 0 : -EIO;
+}
+
+/* Factory Aether Cone DRC1/DRC2 limiter coefficients (from stock 3.13.0 tas57xx_setup). */
+static void tas57xx_load_factory_drc(struct i2c_client *i2c)
+{
+	static const struct {
+		u8 reg;
+		u8 len;
+		u8 data[8];
+	} drc[] = {
+		{ 0x3a, 8, { 0x00, 0x00, 0x01, 0x5d, 0x00, 0x7f, 0xfe, 0xa1 } },
+		{ 0x3b, 8, { 0x00, 0x00, 0x06, 0xd3, 0x00, 0x7f, 0xf9, 0x2b } },
+		{ 0x3c, 8, { 0x00, 0x00, 0x00, 0xad, 0x00, 0x7f, 0xff, 0x51 } },
+		{ 0x3d, 8, { 0x00, 0x00, 0x01, 0x5d, 0x00, 0x7f, 0xfe, 0xa1 } },
+		{ 0x3e, 8, { 0x00, 0x00, 0x03, 0x66, 0x00, 0x7f, 0xfc, 0x96 } },
+		{ 0x3f, 8, { 0x00, 0x00, 0x00, 0xad, 0x00, 0x7f, 0xff, 0x51 } },
+		{ 0x40, 4, { 0xfd, 0x6c, 0xed, 0xf2 } },
+		{ 0x41, 4, { 0x03, 0x81, 0x47, 0xaf } },
+		{ 0x42, 4, { 0x00, 0x08, 0x42, 0x10 } },
+		{ 0x43, 4, { 0xfd, 0x57, 0xab, 0x4c } },
+		{ 0x44, 4, { 0x03, 0x84, 0x21, 0x09 } },
+		{ 0x45, 4, { 0x00, 0x08, 0x42, 0x10 } },
+		{ 0x46, 4, { 0x00, 0x00, 0x00, 0x03 } },
+	};
+	unsigned int i;
+
+	for (i = 0; i < ARRAY_SIZE(drc); i++)
+		tas57xx_write_block(i2c, drc[i].reg, drc[i].data, drc[i].len);
+}
+
 /* Hardware start — power up, init, exit shutdown */
 static int tas57xx_start(struct snd_soc_component *component)
 {
@@ -230,6 +269,9 @@ static int tas57xx_start(struct snd_soc_component *component)
 	tas57xx_write_reg32(priv->i2c, TAS57XX_REG_INPUT_MUX, priv->input_mux);
 	tas57xx_write_reg32(priv->i2c, TAS57XX_REG_CH4_SEL, priv->ch4_select);
 	tas57xx_write_reg32(priv->i2c, TAS57XX_REG_PWM_MUX, priv->output_mux);
+
+	/* Load factory DRC1/DRC2 limiter coefficients to prevent distortion at high volume */
+	tas57xx_load_factory_drc(priv->i2c);
 
 	/* Sync cached ALSA volumes & controls after reset */
 	regcache_sync(priv->regmap);
