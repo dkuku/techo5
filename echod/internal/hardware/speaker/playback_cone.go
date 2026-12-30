@@ -111,6 +111,14 @@ func (c *conePlayback) Write(p []byte) (int, error) {
 		c.pending = nil
 	}
 
+	// Bit-exact passthrough when native hardware rate matches echod Rate (48000 Hz on Linux 7.4.0).
+	if conePlayRate == Rate {
+		if err := c.writeAll(p); err != nil {
+			return 0, err
+		}
+		return len(p), nil
+	}
+
 	frames := len(p) / 4
 	if frames <= 0 {
 		return 0, nil
