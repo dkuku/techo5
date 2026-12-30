@@ -7,6 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/HuskerMinion/techo5/echod/internal/lib/alsa"
@@ -51,11 +54,33 @@ func setBoardGain(_ *alsa.Mixer, db int) bool {
 
 func resetsOnMute() bool { return false }
 
+func findConeMicCard() int {
+	data, err := os.ReadFile("/proc/asound/cards")
+	if err == nil {
+		for _, line := range strings.Split(string(data), "\n") {
+			fields := strings.Fields(line)
+			if len(fields) < 2 {
+				continue
+			}
+			n, err := strconv.Atoi(fields[0])
+			if err != nil {
+				continue
+			}
+			lower := strings.ToLower(line)
+			if strings.Contains(lower, "conemic") || strings.Contains(lower, "cone-mic") || strings.Contains(lower, "cs53l30") {
+				return n
+			}
+		}
+	}
+	return coneMicCard
+}
+
 func openDevice() (capture, error) {
 	echoref.Use(true)
 	echoref.Rejoin()
 
-	pcm, err := alsa.OpenPrepared(coneMicCard, coneMicDevice, alsa.Config{
+	card := findConeMicCard()
+	pcm, err := alsa.OpenPrepared(card, coneMicDevice, alsa.Config{
 		Channels:   coneMicChannels,
 		Rate:       coneMicRate,
 		Format:     alsa.FormatS16_LE,
@@ -64,13 +89,13 @@ func openDevice() (capture, error) {
 		Periods:    coneMicPeriods,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("cone mic hw:%d,%d: %w", coneMicCard, coneMicDevice, err)
+		return nil, fmt.Errorf("cone mic hw:%d,%d: %w", card, coneMicDevice, err)
 	}
 	if err := pcm.Start(); err != nil {
 		_ = pcm.Close()
 		return nil, fmt.Errorf("cone mic start: %w", err)
 	}
-	slog.Info("cone: capture open", "mics", fmt.Sprintf("hw:%d,%d", coneMicCard, coneMicDevice),
+	slog.Info("cone: capture open", "mics", fmt.Sprintf("hw:%d,%d", card, coneMicDevice),
 		"native_rate", coneMicRate, "out_rate", Rate, "channels", coneMicChannels)
 	return &coneCapture{
 		pcm:   pcm,

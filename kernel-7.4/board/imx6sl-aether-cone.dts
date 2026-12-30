@@ -45,6 +45,7 @@
 
 		codec_dai_mic: simple-audio-card,codec {
 			sound-dai = <&cs53l30>;
+			system-clock-frequency = <12288000>;
 		};
 	};
 
@@ -145,7 +146,7 @@
 		ti,input-mux = <0x00017772>;
 		ti,output-mux = <0x01013245>;    /* stock PWM routing */
 		ti,ch4-select = <0x00004203>;    /* stock ch4 select */
-		ti,initial-master-vol = <0x40>;  /* -8dB (was 0xF0 = -96dB!) */
+		ti,initial-master-vol = <0x70>;  /* -32dB safe boot default */
 		ti,initial-ch1-vol = <0x46>;     /* -11dB (stock) */
 		ti,initial-ch2-vol = <0x46>;     /* -11dB (stock) */
 		ti,initial-ch3-vol = <0x30>;     /* stock sub vol */
@@ -324,6 +325,8 @@
 		compatible = "cirrus,cs53l30";
 		reg = <0x48>;
 		#sound-dai-cells = <0>;
+		clocks = <&clks IMX6SL_CLK_EXTERN_AUDIO>;
+		clock-names = "mclk";
 		reset-gpios = <&gpio4 28 0>;
 	};
 

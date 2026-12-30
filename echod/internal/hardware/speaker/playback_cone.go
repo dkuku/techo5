@@ -9,6 +9,8 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"strconv"
+	"strings"
 	"syscall"
 
 	"github.com/HuskerMinion/techo5/echod/internal/lib/alsa"
@@ -31,17 +33,39 @@ func conePlayConfig() alsa.Config {
 	}
 }
 
-func openDevice(_ cardFormat) (playback, *alsa.Mixer, *os.File, bool, error) {
-	m, err := alsa.OpenMixer(Card)
-	if err != nil {
-		return nil, nil, nil, false, fmt.Errorf("speaker: opening mixer: %w", err)
+func findConePlayCard() int {
+	data, err := os.ReadFile("/proc/asound/cards")
+	if err == nil {
+		for _, line := range strings.Split(string(data), "\n") {
+			fields := strings.Fields(line)
+			if len(fields) < 2 {
+				continue
+			}
+			n, err := strconv.Atoi(fields[0])
+			if err != nil {
+				continue
+			}
+			lower := strings.ToLower(line)
+			if strings.Contains(lower, "tas57xx") {
+				return n
+			}
+		}
 	}
-	pb, err := alsa.OpenPlayback(Card, PlaybackDevice, conePlayConfig())
+	return Card
+}
+
+func openDevice(_ cardFormat) (playback, *alsa.Mixer, *os.File, bool, error) {
+	card := findConePlayCard()
+	m, err := alsa.OpenMixer(card)
+	if err != nil {
+		return nil, nil, nil, false, fmt.Errorf("speaker: opening mixer card %d: %w", card, err)
+	}
+	pb, err := alsa.OpenPlayback(card, PlaybackDevice, conePlayConfig())
 	if err != nil {
 		_ = m.Close()
-		return nil, nil, nil, false, fmt.Errorf("speaker: opening hw:%d,%d at %d Hz: %w", Card, PlaybackDevice, conePlayRate, err)
+		return nil, nil, nil, false, fmt.Errorf("speaker: opening hw:%d,%d at %d Hz: %w", card, PlaybackDevice, conePlayRate, err)
 	}
-	slog.Info("cone: playback open", "device", fmt.Sprintf("hw:%d,%d", Card, PlaybackDevice),
+	slog.Info("cone: playback open", "device", fmt.Sprintf("hw:%d,%d", card, PlaybackDevice),
 		"in_rate", Rate, "native_rate", conePlayRate, "period", conePlayPeriod, "periods", conePlayPeriods)
 	return &conePlayback{
 		pb:   pb,
@@ -50,7 +74,8 @@ func openDevice(_ cardFormat) (playback, *alsa.Mixer, *os.File, bool, error) {
 }
 
 func reopenPlayback(_ *alsa.Mixer, _ cardFormat) (playback, error) {
-	pb, err := alsa.OpenPlayback(Card, PlaybackDevice, conePlayConfig())
+	card := findConePlayCard()
+	pb, err := alsa.OpenPlayback(card, PlaybackDevice, conePlayConfig())
 	if err != nil {
 		return nil, err
 	}

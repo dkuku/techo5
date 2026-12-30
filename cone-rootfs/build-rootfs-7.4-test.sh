@@ -94,8 +94,10 @@ if [ ! -s "$HOST_KEY" ]; then
   }
 fi
 
-# Load mainline Marvell 88W8797 Wi-Fi driver
+# Load mainline Marvell 88W8797 Wi-Fi and TAS5731 speaker drivers
 modprobe mwifiex_sdio >>"$PERSIST_LOG" 2>&1 || true
+modprobe snd-soc-tas57xx >>"$PERSIST_LOG" 2>&1 || true
+modprobe snd-soc-imx-tas57xx >>"$PERSIST_LOG" 2>&1 || true
 
 # Wait for mlan0 or wlan0
 WIFI_IFACE=""
@@ -133,20 +135,45 @@ if [ -S /var/run/dbus/system_bus_socket ] && [ ! -e /run/dbus/system_bus_socket 
   ln -sfn /var/run/dbus/system_bus_socket /run/dbus/system_bus_socket
 fi
 
-# Start cone-mcud v2.0.2-go with -no-confirm for safe A/B test
+# Start cone-mcud v2.0.2-go (uses -no-confirm only on A/B test partitions)
+CONE_MCUD_ARGS=""
+if [ -f /etc/cone-test-partition ]; then
+  CONE_MCUD_ARGS="-no-confirm"
+fi
 (while true; do
-  DBUS_SYSTEM_BUS_ADDRESS=unix:path=/var/run/dbus/system_bus_socket /usr/bin/cone-mcud -no-confirm
+  DBUS_SYSTEM_BUS_ADDRESS=unix:path=/var/run/dbus/system_bus_socket /usr/bin/cone-mcud $CONE_MCUD_ARGS
   sleep 2
 done) >"$LOG_DIR/cone-mcud.log" 2>&1 &
 
-# Snapshot dmesg to persistent /var before fallback decides
-(sleep 15; echo "=== dmesg @15s ==="; dmesg | tail -n 80; echo "=== ip addr ==="; ip -4 addr; echo "=== ip route ==="; ip route; sync) >>"$PERSIST_LOG" 2>&1 &
+# Clear boot LED ring animation once cone-mcud is up
+(sleep 3 && DBUS_SYSTEM_BUS_ADDRESS=unix:path=/var/run/dbus/system_bus_socket \
+  dbus-send --system --print-reply --dest=com.morseproject.tunehardwared \
+    /com/morseproject/tunehardwared com.morseproject.tunehardwared.ResetLeds >/dev/null 2>&1 || true) &
 
-# A/B Wi-Fi fallback watchdog: confirms B only if Wi-Fi gets IP + default gw + ping succeeds
-IFACE="${WIFI_IFACE:-mlan0}" TIMEOUT=90 FALLBACK_PART=A \
-  /usr/local/sbin/cone-wifi-fallback.sh >>"$PERSIST_LOG" 2>&1 &
+# A/B Wi-Fi fallback watchdog (only when marked as test partition)
+if [ -f /etc/cone-test-partition ] && [ -x /usr/local/sbin/cone-wifi-fallback.sh ]; then
+  IFACE="${WIFI_IFACE:-mlan0}" TIMEOUT=90 FALLBACK_PART=A \
+    /usr/local/sbin/cone-wifi-fallback.sh >>"$PERSIST_LOG" 2>&1 &
+fi
 
-echo "TECHO5 Aether Cone Linux 7.4 test rootfs boot complete."
+# Set safe TAS5731 mixer defaults (auto-detect card by name)
+AMP_CARD="$(awk '/tas57xx/ {print $1; exit}' /proc/asound/cards 2>/dev/null || true)"
+if [ -n "$AMP_CARD" ]; then
+  amixer -c "$AMP_CARD" sset Master 190 >/dev/null 2>&1 || true
+  amixer -c "$AMP_CARD" sset Speaker 185 unmute >/dev/null 2>&1 || true
+  amixer -c "$AMP_CARD" sset "2.1 Mode" on >/dev/null 2>&1 || true
+fi
+
+# NTP sync in background
+(sleep 10 && ntpd -n -q -p pool.ntp.org >/dev/null 2>&1 || true) &
+
+# Start TECHO5 echod in respawn loop
+(while true; do
+  /usr/local/bin/echod-arm-cone run
+  sleep 3
+done) >"$LOG_DIR/echod.log" 2>&1 &
+
+echo "TECHO5 Aether Cone Linux 7.4 boot complete."
 RCS
     chmod 0755 "$S/etc/init.d/rcS"
 
