@@ -164,6 +164,21 @@ if [ -n "$AMP_CARD" ]; then
   amixer -c "$AMP_CARD" sset "2.1 Mode" on >/dev/null 2>&1 || true
 fi
 
+# Configure CS53L30 for digital microphones (DMIC1/DMIC2, +11dB matching stock DTS)
+MIC_CARD="$(awk '/conemic|cone-mic|cs53l30/ {print $1; exit}' /proc/asound/cards 2>/dev/null || true)"
+if [ -n "$MIC_CARD" ]; then
+  amixer -c "$MIC_CARD" sset "Input Mux 1" "DMIC1_SEL" >/dev/null 2>&1 || true
+  amixer -c "$MIC_CARD" sset "Input Mux 2" "DMIC2_SEL" >/dev/null 2>&1 || true
+  amixer -c "$MIC_CARD" sset "Input 1 Channel Select" "DMIC1 On AB In" >/dev/null 2>&1 || true
+  amixer -c "$MIC_CARD" sset "Input 2 Channel Select" "DMIC2 On AB In" >/dev/null 2>&1 || true
+  for ch in "ADC1A Digital" "ADC1B Digital" "ADC2A Digital" "ADC2B Digital"; do
+    amixer -c "$MIC_CARD" sset "$ch" 107 >/dev/null 2>&1 || true
+  done
+  for ch in "ADC1A Digital Boost" "ADC1B Digital Boost" "ADC2A Digital Boost" "ADC2B Digital Boost"; do
+    amixer -c "$MIC_CARD" sset "$ch" 0 >/dev/null 2>&1 || true
+  done
+fi
+
 # NTP sync in background
 (sleep 10 && ntpd -n -q -p pool.ntp.org >/dev/null 2>&1 || true) &
 

@@ -1,0 +1,15 @@
+--- a/sound/soc/codecs/cs53l30.c
++++ b/sound/soc/codecs/cs53l30.c
+@@ -642,6 +642,12 @@
+ 	regmap_update_bits(priv->regmap, CS53L30_ASPCFG_CTL,
+ 			   CS53L30_ASP_RATE_MASK,
+ 			   cs53l30_mclk_coeffs[mclk_coeff].asp_rate);
++
++	/* Match stock Aether Cone DMIC bias/stereo config (pull-down 0x55, stereo DMIC). */
++	regmap_write(priv->regmap, CS53L30_INBIAS_CTL1, 0x55);
++	regmap_write(priv->regmap, CS53L30_INBIAS_CTL2, 0x55);
++	regmap_update_bits(priv->regmap, CS53L30_DMIC1_STR_CTL, BIT(5), 0);
++	regmap_update_bits(priv->regmap, CS53L30_DMIC2_STR_CTL, BIT(5), 0);
+ 
+ 	return 0;
+ }

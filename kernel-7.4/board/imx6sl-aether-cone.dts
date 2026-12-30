@@ -310,7 +310,7 @@
 	cs53_port: port@3 {
 		reg = <3>;
 		fsl,audmux-port = <3>;
-		fsl,port-config = <0x00000800 0x00002000>;
+		fsl,port-config = <0x00000000 0x00000000>;
 	};
 };
 
@@ -327,7 +327,9 @@
 		#sound-dai-cells = <0>;
 		clocks = <&clks IMX6SL_CLK_EXTERN_AUDIO>;
 		clock-names = "mclk";
-		reset-gpios = <&gpio4 28 0>;
+		reset-gpios = <&gpio1 28 0>;
+		mute-gpios = <&gpio4 13 0>;
+		cirrus,micbias-lvl = <1>; /* 1.8V VDD_MIC for digital mics */
 	};
 
 	/* SGTL5000 at 0x0a - not detected on I2C, may not be populated */
@@ -432,6 +434,9 @@
 			/* I2C2 SDA/SCL */
 			0x0110 0x0400 0x0724 0x2 0x0 0x400108b0
 			0x0114 0x0404 0x0728 0x2 0x0 0x400108b0
+			/* GPIO1_IO28: CS53L30 nRESET, GPIO4_IO13: CS53L30 MUTE */
+			0x0104 0x03f4 0x0000 0x5 0x0 0x4110b0
+			0x007c 0x036c 0x0000 0x5 0x0 0x4110b0
 		>;
 	};
 
